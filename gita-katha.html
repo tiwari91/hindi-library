@@ -39,6 +39,10 @@ a { color: var(--gold-2); }
 /* top bar */
 .bar { position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: center; gap: 12px; padding: 12px clamp(16px, 4vw, 40px);
   font: 500 15px var(--ui); background: linear-gradient(180deg, rgba(10, 6, 20, 0.7), transparent); }
+.bar { transition: background .3s; }
+/* once the page scrolls, the bar gets a solid back so the text passing under it does not show through */
+.bar.solid { background: rgba(14, 9, 28, 0.88); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06); }
+.verse .sa .nobr { white-space: nowrap; }
 .bar a.home { color: var(--ink); text-decoration: none; opacity: .85; }
 .bar a.home:hover { opacity: 1; }
 .bar .sp { flex: 1; }
@@ -290,7 +294,9 @@ function verseHtml(id) {
   const v = verses[id], [c, n] = id.split(".");
   if (!v) return `<p class="mean">${lang === "en" ? "This verse could not be loaded. " : "यह श्लोक लोड नहीं हो सका। "}<a href="./#/gita/${c}/${id}">${lang === "en" ? "Open it in the library" : "पुस्तकालय में खोलें"}</a></p>`;
   const meaning = lang === "en" ? (v.en || v.hi) : (v.hi || v.en);
-  return `<p class="sa" lang="sa">${v.text}</p>
+  // the last word and the closing ॥ ४७ ॥ stay together, so the verse number never sits alone on a line
+  const sa = String(v.text).split("\n").map(l => l.replace(/(\S+\s*(?:॥|\|\|)[^॥|]*(?:॥|\|\|))\s*$/, '<span class="nobr">$1</span>')).join("\n");
+  return `<p class="sa" lang="sa">${sa}</p>
     <p class="tr" lang="sa-Latn">${v.tr || ""}</p>
     <p class="mean" lang="${lang === "en" && v.en ? "en" : "hi"}">${meaning || ""}</p>
     <div class="who">${lang === "en" ? `Chapter ${c}, verse ${n} · English: Annie Besant` : `अध्याय ${toDev(c)}, श्लोक ${toDev(n)} · हिन्दी अर्थ: महात्मा गांधी`}</div>
@@ -360,7 +366,10 @@ document.addEventListener("click", e => {
   if (speaking === b) { stopSpeaking(); return; }
   stopSpeaking();
   const v = verses[b.dataset.v]; if (!v || !("speechSynthesis" in window)) return;
-  const say = (text, l) => { const u = new SpeechSynthesisUtterance(text.replace(/[॥।|]+\s*[०-९\d]*\s*[॥।|]*/g, ", ")); u.lang = l; u.rate = 0.9; return u; };
+  // the voice and speed chosen in the library's settings (Aa › Listening), if any
+  let tts = {}; try { tts = JSON.parse(localStorage.getItem("hl:v1") || "{}").tts || {}; } catch (e) {}
+  const vs = speechSynthesis.getVoices(), pickV = (l) => (l === "en-IN" ? vs.find(x => x.voiceURI === tts.voiceEn) : vs.find(x => x.voiceURI === tts.voice)) || vs.find(x => x.lang.replace("_", "-").startsWith(l.slice(0, 2)));
+  const say = (text, l) => { const u = new SpeechSynthesisUtterance(text.replace(/[॥।|]+\s*[०-९\d]*\s*[॥।|]*/g, ", ")); const vv = pickV(l); if (vv) { u.voice = vv; u.lang = vv.lang; } else u.lang = l; u.rate = tts.rate || 0.9; return u; };
   const parts = [say(v.text, "hi-IN"), lang === "en" && v.en ? say(v.en, "en-IN") : say(v.hi || "", "hi-IN")];
   parts[parts.length - 1].onend = () => { if (speaking === b) stopSpeaking(); };
   speaking = b; b.setAttribute("aria-pressed", "true");
@@ -374,6 +383,8 @@ document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click
   const at = scrollY; render(); scrollTo(0, at);
 }));
 
+const barEl = document.querySelector(".bar");
+addEventListener("scroll", () => { if (barEl) barEl.classList.toggle("solid", scrollY > 40); }, { passive: true });
 render();
 loadVerses().then(render);
 </script>
