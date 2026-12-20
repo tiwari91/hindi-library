@@ -16,7 +16,7 @@
 	--f-sa: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", "Mangal", serif;
 	--f-hi: "Noto Serif Devanagari", "Tiro Devanagari Hindi", "Kohinoor Devanagari", "Devanagari Sangam MN", "Mangal", serif;
 	--f-lat: "Gentium Book Plus", "Noto Serif", "Charis SIL", Georgia, serif;
-	--f-ui: "Hind", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--f-ui: "Noto Sans Devanagari", "Hind", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
 	--scale: 1;
 	--dev-size: clamp(1.22rem, 1rem + .85vw, 1.5rem);
@@ -257,7 +257,7 @@ main:focus { outline: none; }
 	text-decoration: none;
 	color: var(--ink);
 }
-.toc .n { color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; text-align: right; }
+.toc .n { color: var(--accent); font-size: .9rem; text-align: right; }
 .toc .nm { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .05rem .6rem; }
 .toc .nm .dv { font-family: var(--f-hi); font-size: 1.12rem; }
 .toc.sa .nm .dv { font-family: var(--f-sa); }
@@ -323,7 +323,8 @@ details.about p[lang="en"] { font-family: var(--f-lat); }
 }
 .verse.flash { background-color: var(--wash); transition: none; }
 .vhead { display: flex; align-items: center; gap: .5rem; min-height: 32px; margin-bottom: .2rem; }
-.vnum { font-size: .8rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; text-decoration: none; }
+.vnum { font-size: .8rem; font-weight: 600; color: var(--accent); text-decoration: none; }
+.vnum svg { width: 15px; height: 15px; vertical-align: -3px; }
 .speaker { font-family: var(--f-sa); color: var(--accent); font-size: calc(1rem * var(--scale)); }
 .vtools { margin-left: auto; display: flex; gap: 2px; }
 .vtools .ibtn { min-width: 44px; height: 44px; color: var(--ink-2); border-radius: 10px; }
@@ -610,7 +611,7 @@ body.lang-en .puranas .pchip span { font-family: var(--f-ui); }
 h3.shelf-sub { margin: 1.2rem 0 .5rem; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 
 /* book cards: title, one-line description, size and reading time */
-.card .m { grid-column: 1 / -1; font-size: .8rem; color: var(--ink-2); margin-top: .25rem; font-variant-numeric: tabular-nums; }
+.card .m { grid-column: 1 / -1; font-size: .8rem; color: var(--ink-2); margin-top: .25rem; }
 .wide .card .d { display: block !important; }
 @media (max-width: 520px) {
 	.wide .books { grid-template-columns: 1fr; gap: 10px; }
@@ -749,3 +750,73 @@ html[lang="hi"] h2.shelf, html[lang="hi"] .eyebrow { letter-spacing: .02em; font
 .katha-card b { font: 600 24px "Noto Serif Devanagari", serif; color: #f6dca6; }
 .katha-card .go { grid-column: 2; grid-row: 1 / 4; font-size: 26px; color: #e9c27a; }
 .katha-card:hover { filter: brightness(1.07); }
+
+/* Devanagari lines: avoid a single word left alone on the last line where the browser can */
+.sa-text .ln, .tr-text .ln { text-wrap: pretty; }
+/* stories page by page: the Google link is not justified across the column */
+.pg-cols .gt { text-align: start; }
+
+/* ---------- read aloud: the line being read, and the bar shown while playing ---------- */
+.reading-line { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 6px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); transition: background .2s; }
+.vend .reading-line, .reading-line .vend { background: none; }
+.tts-bar {
+	position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;
+	background: var(--surface); border-top: 1px solid var(--rule); box-shadow: 0 -8px 24px -14px var(--shadow);
+	padding: 6px max(10px, calc((100% - 46rem) / 2)) calc(6px + env(safe-area-inset-bottom, 0px));
+}
+.tts-bar[hidden] { display: none; }
+.recite ~ .tts-bar { padding-bottom: 6px; }
+.tts-row { display: flex; align-items: center; gap: 2px 4px; }
+.tts-row .ibtn { min-width: 38px; height: 38px; }
+.tts-row .tts-toggle { background: var(--accent); color: var(--accent-ink); border-radius: 999px; }
+.tts-now { flex: 1; min-width: 0; font-size: .86rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.tts-rate { min-height: 34px; padding: 0 .7rem; font-variant-numeric: tabular-nums; }
+.tts-warn { margin: 4px 4px 2px; font-size: .8rem; color: var(--ink); }
+body.tts-on .recite .rc-body { padding-bottom: calc(1rem + var(--tts-h, 52px)); }
+body.tts-on main.wrap { padding-bottom: var(--tts-h, 52px); }
+body.tts-on .toast { bottom: calc(var(--tts-h, 52px) + 90px); }
+.listen-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* the Listening part of the settings sheet */
+.listen-set { border-top: 1px solid var(--rule); padding-top: .8rem; margin-top: .4rem; }
+.listen-set h3 { margin: 0 0 .8rem; font-size: 1rem; }
+.voice-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.voice-pick select { flex: 1 1 12rem; min-width: 0; max-width: 100%; min-height: 42px; border-radius: 10px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); padding: 0 .5rem; font: inherit; }
+.voice-help { margin: -.4rem 0 1.2rem; padding: .7rem .9rem; border-radius: 12px; background: var(--wash); font-size: .88rem; }
+.voice-help p { margin: 0 0 .4rem; }
+.voice-help ul { margin: .2rem 0 .5rem; padding-left: 1.1rem; }
+.voice-help li { margin: .15rem 0; }
+.listen-set .seg button { min-width: 0; padding: 0 4px; font-size: .9rem; }
+
+/* ---------- the reader's own note on a verse ---------- */
+.vnote { margin: .7rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--paper)); border-left: 3px solid var(--accent); text-align: start; }
+.vnote[hidden] { display: none; }
+.vnote-lab { display: block; font-size: .72rem; letter-spacing: .05em; color: var(--ink-2); font-weight: 600; }
+.vnote p { margin: .15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ibtn.note-btn[aria-pressed="true"], .ibtn.mark[aria-pressed="true"] { color: var(--accent); }
+.ibtn.note-btn[aria-pressed="true"] svg { fill: color-mix(in srgb, var(--accent) 25%, transparent); }
+.note-sheet textarea { width: 100%; min-height: 8rem; resize: vertical; border-radius: 12px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); padding: .6rem .7rem; font: inherit; line-height: 1.5; }
+.note-sheet .note-verse { font-family: var(--f-sa); color: var(--ink-2); margin: -.5rem 0 .7rem; }
+.note-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: .6rem 0 0; }
+.chip.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.sheet-help.warn, .ocr-note.warn { color: var(--ink); background: var(--wash); padding: .5rem .7rem; border-radius: 10px; }
+
+/* bookmarks and notes page */
+.saved-tabs { max-width: 26rem; margin: 0 0 .5rem; }
+.vnote-text { margin: .1rem 0 0; padding: .45rem .7rem; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 0 8px 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.saved-list li { display: block; padding-bottom: .7rem; }
+.saved-list li > a { display: grid; padding-bottom: .4rem; }
+.item-actions { display: flex; gap: 1.2rem; margin: .4rem 0 0; }
+.saved-io { margin: 2rem 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.results .rt.muted { color: var(--ink-2); font-style: italic; }
+
+/* home: continue reading */
+.resume.continue .first { font-family: var(--f-sa); font-size: .95rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume.continue .first:not(.dv) { font-family: var(--f-lat); font-style: italic; }
+.resume.continue .prog { display: grid; gap: 3px; margin-top: .35rem; font-size: .78rem; color: var(--ink-2); max-width: 16rem; }
+.resume.continue .prog-bar { display: block; height: 4px; border-radius: 4px; background: rgba(127, 127, 127, .25); overflow: hidden; }
+.resume.continue .prog-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.resume.continue b.sa { font-family: var(--f-sa); font-weight: 400; }
+.continue-box { max-width: 32rem; }
+.continue-box .resume { margin-top: 1rem; }
+.also { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: .6rem 0 0; font-size: .85rem; color: var(--ink-2); }
+.also .chip { text-decoration: none; min-height: 34px; font-size: .85rem; }

@@ -12,9 +12,14 @@
 	S.mala = S.mala || {};
 	S.one = S.one || {};
 	S.hideEn = S.hideEn || {};
+	// whether this browser lets the site keep anything (private modes and some settings block it)
+	let canSave = true;
+	try { localStorage.setItem("hl:test", "1"); localStorage.removeItem("hl:test"); } catch (e) { canSave = false; }
 	function save() {
-		try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode: keep working without saving */ }
+		try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { return false; /* private mode: keep working without saving */ }
 	}
+	// the place reached in a book, with the time, so the home page can list the books being read
+	function setLast(b, v) { S.last[b.id] = Object.assign(v, { at: Date.now() }); S.lastBook = b.id; }
 
 	// ---------- language: "hi" (default, Devanagari with English help) or "en" (English only) ----------
 	// a link can carry ?lang=en or ?lang=hi after the route, e.g. #/gita/2?lang=en
@@ -330,7 +335,7 @@
 		const scriptCls = b.script === "hi" ? "sa-text hi" : "sa-text";
 		const [vl, vsrc] = verseLabel(b, it, curDoc);
 		const head = h("div", { class: "vhead" },
-			h("a", { class: "vnum", href: verseUrl(b, n, it.id), "aria-label": "Link to this verse" }, vl),
+			h("a", { class: "vnum", href: verseUrl(b, n, it.id), "aria-label": "Link to this verse" }, vl === "#" ? svg(ICON.link) : vl),
 			vsrc ? h("span", { class: "vsrc" }, vsrc) : null,
 			it.speaker ? h("span", { class: "speaker" }, it.speaker) : null,
 			opts.recite ? null : h("span", { class: "vtools" }, ...verseTools(b, n, it)),
@@ -365,6 +370,7 @@
 			rv.addEventListener("click", () => { rv.classList.add("done"); mw.classList.add("open"); });
 			parts.push(rv, mw);
 		}
+		for (const f of itemExtras) { const x = f(b, n, it, opts); if (x) parts.push(x); }
 		return h("article", { class: "verse", id: opts.recite ? null : "v-" + it.id, "data-id": it.id }, parts);
 	}
 
@@ -439,7 +445,7 @@
 		const tr = it.tr || (orig ? (b.script === "hi" || b.kind === "prose" ? iastHi(orig) : iast(orig)) : "");
 		const [vl, vsrc] = verseLabel(b, it, curDoc);
 		const head = isProse ? null : h("div", { class: "vhead" },
-			h("a", { class: "vnum", href: verseUrl(b, n, it.id), "aria-label": "Link to this verse" }, vl),
+			h("a", { class: "vnum", href: verseUrl(b, n, it.id), "aria-label": "Link to this verse" }, vl === "#" ? svg(ICON.link) : vl),
 			vsrc ? h("span", { class: "vsrc" }, vsrc) : null,
 			it.speaker ? h("span", { class: "speaker", lang: "en" }, cap(iast(it.speaker))) : null,
 			opts.recite ? null : h("span", { class: "vtools" }, ...verseTools(b, n, it)));
@@ -467,11 +473,13 @@
 			parts.push(rv, mw);
 		}
 		if (isProse) return h("div", { class: "verse prose-en", id: idv, lang: "en" }, parts);
+		for (const f of itemExtras) { const x = f(b, n, it, opts); if (x) parts.push(x); }
 		return h("article", { class: "verse", id: idv, "data-id": it.id, lang: "en" }, parts);
 	}
 
 	// verse tool buttons; filled in by features that register themselves
 	const toolMakers = [];
+	const itemExtras = []; // features can add a block under a verse (features.js: the reader's own note)
 	function verseTools(b, n, it) { return toolMakers.map((f) => f(b, n, it)).filter(Boolean); }
 	toolMakers.push((b, n, it) => b.recite ? h("button", {
 		class: "ibtn", title: T("एक-एक करके पढ़ें · Recite from here", "Recite from here"), "aria-label": "Recite from here",
@@ -491,19 +499,8 @@
 		view.classList.add("wide");
 		try { STATS = STATS || await getJSON("data/stats.json"); } catch (e) { STATS = {}; }
 		const en = EN();
-		// one clear first step: continue where you left off, or start with the Gita
-		const lb = S.lastBook && bookById(S.lastBook);
-		let primary;
-		if (lb && S.last[lb.id]) {
-			const L = S.last[lb.id];
-			let where = en ? (lb.unit ? "Chapter " : "Part ") + L.n : (lb.unit || "") + " " + dev(L.n);
-			try { const c = (await toc(lb)).chapters.find((x) => String(x.n) === String(L.n)); if (c) where = chapterTitle(lb, c); } catch (e) { /* keep the number */ }
-			primary = h("a", { class: "resume", href: L.id ? verseUrl(lb, L.n, L.id) : "#/" + lb.id + "/" + L.n },
-				h("span", null, h("small", null, T("जहाँ छोड़ा था वहीं से पढ़ें", "Continue where you left off")), h("b", null, bTitle(lb)), h("span", null, where)), h("span", { class: "go", "aria-hidden": "true" }, "→"));
-		} else {
-			primary = h("a", { class: "resume start", href: "#/gita/1" },
-				h("span", null, h("small", null, T("पढ़ना शुरू करें", "Start reading")), h("b", null, T("श्रीमद्भगवद्गीता", "Bhagavad Gita")), h("span", null, T("अध्याय १ से", "from chapter 1"))), h("span", { class: "go", "aria-hidden": "true" }, "→"));
-		}
+		// one clear first step: continue where you left off (with the other books being read), or start with the Gita
+		const primary = await continueCard();
 		const q = h("input", { type: "search", name: "q", placeholder: en ? "Search: krishna, dharma, mind…" : "खोजें: कृष्ण, dharma…", "aria-label": T("सभी ग्रंथों में खोजें · Search all books", "Search all books"), autocomplete: "off" });
 		const search = h("form", { class: "searchbox home-search", role: "search" }, q, h("button", { class: "chip", type: "submit" }, T("खोजें", "Search")));
 		search.addEventListener("submit", (e) => { e.preventDefault(); if (q.value.trim()) location.hash = "#/search/" + encodeURIComponent(q.value.trim()); });
@@ -546,6 +543,48 @@
 					h("small", null, STATS && STATS[b.id] ? (en ? STATS[b.id].chapters + " chapters" : dev(STATS[b.id].chapters) + " अध्याय") : "read"))))));
 		}
 		view.replaceChildren(...frag);
+	}
+	// "Continue reading": the book read last, at the chapter and verse reached, with the first words of that verse;
+	// other books being read sit under it as small links
+	async function continueCard() {
+		const en = EN();
+		const reading = Object.keys(S.last).map((id) => bookById(id)).filter((b) => b && !b.hidden && S.last[b.id] && S.last[b.id].n != null)
+			.sort((a, c) => (c.id === S.lastBook) - (a.id === S.lastBook) || (S.last[c.id].at || 0) - (S.last[a.id].at || 0));
+		const lb = reading[0];
+		if (!lb) {
+			return h("a", { class: "resume start", href: "#/gita/1" },
+				h("span", null, h("small", null, T("पढ़ना शुरू करें", "Start reading")), h("b", null, T("श्रीमद्भगवद्गीता", "Bhagavad Gita")), h("span", null, T("अध्याय १ से", "from chapter 1"))), h("span", { class: "go", "aria-hidden": "true" }, "→"));
+		}
+		const L = S.last[lb.id];
+		let where = en ? (lb.unit ? "Chapter " : "Part ") + L.n : (lb.unit || "") + " " + dev(L.n), first = "";
+		try {
+			const ch = await chapter(lb, L.n);
+			if (ch) {
+				where = chapterTitle(lb, ch.meta);
+				const it = L.id && ch.doc.items.find((x) => x.id === L.id);
+				if (it && it.text) {
+					const [vl] = verseLabel(lb, it, ch.doc);
+					if (vl && vl !== "#") where += " · " + vl;
+					const line = String(it.text).split("\n")[0].replace(/\s*(॥|\|\|)[^॥|]*(॥|\|\|)\s*$/, "");
+					first = en ? (it.tr ? String(it.tr).split("\n")[0] : iast(line)) : line;
+				} else if (L.pg && L.pg.f > 0) where += en ? " · " + Math.round(L.pg.f * 100) + "% read" : " · " + dev(Math.round(L.pg.f * 100)) + "% पढ़ा";
+			}
+		} catch (e) { /* offline and not kept: the chapter number is enough */ }
+		const card = h("a", { class: "resume continue", href: L.id ? verseUrl(lb, L.n, L.id) : "#/" + lb.id + "/" + L.n },
+			h("span", null,
+				h("small", null, T("आगे पढ़ें · जहाँ छोड़ा था", "Continue reading")),
+				h("b", { class: !en && lb.script === "sa" ? "sa" : null }, bTitle(lb)),
+				h("span", null, where),
+				first ? h("span", { class: "first" + (!en ? " dv" : ""), lang: en ? "sa-Latn" : lb.script === "hi" ? "hi" : "sa" }, first) : null,
+				progressBar(lb)),
+			h("span", { class: "go", "aria-hidden": "true" }, "→"));
+		const others = reading.slice(1, 4);
+		if (!others.length) return card;
+		return h("div", { class: "continue-box" }, card,
+			h("p", { class: "also" }, h("span", null, T("ये भी पढ़ रहे हैं:", "Also reading:")), ...others.map((b) => {
+				const o = S.last[b.id];
+				return h("a", { class: "chip", href: o.id ? verseUrl(b, o.n, o.id) : "#/" + b.id + "/" + o.n }, bTitle(b) + " · " + (en ? o.n : dev(o.n)));
+			})));
 	}
 	// shelves on the home page
 	let STATS = null;
@@ -664,19 +703,25 @@
 
 	// "Go to": a chapter list and a box for a verse number such as 3.16, or 16 in this chapter
 	const toAscii = (s) => String(s).replace(/[०-९]/g, (d) => DEV.indexOf(d));
+	// a verse from a reference: chapter n and the verse's number (as printed, or its place where the book counts by place)
+	async function findVerse(b, n, want) {
+		const ch = await chapter(b, n);
+		if (!ch) return null;
+		const byPos = ch.doc.numbering === "position";
+		const it = ch.doc.items.find((x) => x.id === n + "." + want || x.id === want && !x.h && !x.gap) ||
+			(byPos ? ch.doc.items.find((x) => String(x._pos) === want) : null) ||
+			ch.doc.items.find((x) => x.n && !x.pre && toAscii(x.n).split("(")[0] === want);
+		return it ? { ch, it, n: ch.meta.n } : null;
+	}
 	async function goTo(b, curN, raw, inRecite) {
 		const v = toAscii(raw).replace(/[।॥|\s]/g, "");
 		if (!v) return false;
 		const m = v.match(/^(\d+)[.:](.+)$/);
 		const n = m ? m[1] : String(curN);
 		const want = m ? m[2] : v;
-		const ch = await chapter(b, n);
-		if (!ch) return false;
-		const byPos = ch.doc.numbering === "position";
-		const it = ch.doc.items.find((x) => x.id === n + "." + want || x.id === want && !x.h && !x.gap) ||
-			(byPos ? ch.doc.items.find((x) => String(x._pos) === want) : null) ||
-			ch.doc.items.find((x) => x.n && !x.pre && toAscii(x.n).split("(")[0] === want);
-		if (!it) return false;
+		const f = await findVerse(b, n, want);
+		if (!f) return false;
+		const it = f.it;
 		if (inRecite) openRecite(b, n, it.id);
 		else location.hash = verseUrl(b, n, it.id);
 		return true;
@@ -710,8 +755,7 @@
 		curDoc = doc;
 		applyLayers(b);
 		setTitle(bTitle(b) + " · " + chapterTitle(b, meta));
-		S.lastBook = b.id;
-		if (!S.last[b.id] || String(S.last[b.id].n) !== String(n)) S.last[b.id] = { n: meta.n };
+		setLast(b, S.last[b.id] && String(S.last[b.id].n) === String(meta.n) ? S.last[b.id] : { n: meta.n });
 		// reading progress: the chapters opened in each book (shown on the book card and in its contents)
 		S.read = S.read || {};
 		const rd = S.read[b.id] = S.read[b.id] || [];
@@ -768,7 +812,7 @@
 				el.scrollIntoView({ block: "start" });
 				el.classList.add("flash");
 				setTimeout(() => el.classList.remove("flash"), 60);
-			}
+			} else if (!isOne(b)) { window.scrollTo(0, 0); toast(T("यह श्लोक नहीं मिला; अध्याय का आरम्भ दिखाया है", "That verse was not found; showing the start of the chapter")); }
 		} else window.scrollTo(0, 0);
 
 		// remember the verse at the top of the screen
@@ -778,8 +822,7 @@
 				if (RC) return;
 				for (const e of entries) {
 					if (e.isIntersecting && e.target.id) {
-						S.last[b.id] = { n: meta.n, id: e.target.id.slice(2) };
-						S.lastBook = b.id;
+						setLast(b, { n: meta.n, id: e.target.id.slice(2) });
 						save();
 						break;
 					}
@@ -874,9 +917,15 @@
 			...sec(T("माला · The mala counter", "The mala counter"),
 				en ? "Stotras such as the Vishnu Sahasranama show a 108-bead mala at the bottom. Tap it (or press the space bar) once for each recitation; a full round of 108 is counted as one mala. Reset sets it back to zero."
 					: "स्तोत्रों में नीचे १०८ मनकों की माला है। हर जप पर उसे दबाएँ (या स्पेस बार)। १०८ पूरे होने पर एक माला गिनी जाती है।"),
-			...sec(T("सहेजें, सुनें, खोजें · Save, listen, search", "Save, listen and search"),
-				en ? "The bookmark button saves a verse to “Saved verses” (top of the page). The speaker button reads the verse aloud with your device’s own voice: in English mode it reads the English meaning, or the transliteration. Search looks through all books except the Puranas; type in English letters (krishna, dharma)."
-					: "बुकमार्क बटन श्लोक को ‘सहेजे श्लोक’ में रखता है। स्पीकर बटन श्लोक पढ़कर सुनाता है। खोज में देवनागरी या अंग्रेज़ी अक्षरों में लिखें (धर्म, dharma)।"),
+			...sec(T("बुकमार्क और टिप्पणी · Bookmarks and notes", "Bookmarks and notes"),
+				en ? "The bookmark button keeps a verse, and the pencil button lets you write a short note on it; the note then shows under the verse. Both are listed on the “Bookmarks and notes” page (the bookmark at the top of the page). They are kept on this device only, never sent anywhere; “Download a copy” on that page saves them to a file, and “Restore from a copy” brings them back on another device."
+					: "बुकमार्क बटन श्लोक को सहेजता है, और पेंसिल बटन से उस पर अपनी छोटी टिप्पणी लिख सकते हैं, जो फिर श्लोक के नीचे दिखती है। दोनों ‘बुकमार्क और टिप्पणियाँ’ पन्ने पर मिलते हैं (ऊपर बुकमार्क का निशान)। ये केवल इसी फ़ोन/कंप्यूटर पर रहते हैं; वहाँ ‘कॉपी डाउनलोड करें’ से फ़ाइल में रख सकते हैं।"),
+			...sec(T("सुनें · Listening", "Listening"),
+				en ? "The ▶ button at the top of the verse screen reads verse after verse, across chapters, until you stop it; the line being read is marked. In the whole-chapter view, use “Listen to the chapter”. While it plays, a bar at the bottom has previous, pause, next, the speed and Stop. Choose the voice and speed under Aa › Listening; they are remembered. The voice is your device’s own: if it has no Hindi voice, Aa › Listening explains how to add one. Many phones stop the voice when the screen turns off, so the screen is kept on while it plays (you can turn this off)."
+					: "श्लोक वाले पन्ने पर ऊपर ▶ बटन एक के बाद एक श्लोक, अगले अध्याय तक, सुनाता है; जो पंक्ति पढ़ी जा रही है वह रंगी दिखती है। पूरे अध्याय वाले पन्ने पर ‘पूरा अध्याय सुनें’ दबाएँ। चलते समय नीचे एक पट्टी में पिछला, रोकें, अगला, गति और बंद करने के बटन हैं। आवाज़ और गति ‘Aa › सुनना’ में चुनें; वे याद रहती हैं। अगर फ़ोन में हिन्दी आवाज़ नहीं है, तो वहीं लिखा है कि कैसे जोड़ें।"),
+			...sec(T("खोजें · Search", "Search"),
+				en ? "Search looks through all books except the Puranas (they can be added). Type in English letters as you would spell them (krishna, arjun, dharm) or in Devanagari (धर्म). A verse number such as 2.47, or “gita 2.47”, opens that verse."
+					: "खोज में देवनागरी (धर्म) या अंग्रेज़ी अक्षरों में जैसे लिखते हैं वैसे लिखें (krishna, arjun, dharm)। श्लोक संख्या, जैसे 2.47 या ‘गीता २.४७’, लिखने पर वही श्लोक मिलता है।"),
 			...sec(T("भाषा और अक्षर · Language and text size", "Language and text size"),
 				en ? "The हिन्दी / English switch at the top changes the whole site. English mode shows the verses in Roman letters (transliteration) with an English meaning where a free translation exists. Aa sets the text size, line spacing and colours (light, sepia or dark), and can hide the meaning until you tap it, which helps with memorising."
 					: "ऊपर ‘हिन्दी / English’ से पूरी साइट की भाषा बदलें। ‘Aa’ से अक्षर का आकार, पंक्ति की दूरी और रंग (दिन, सेपिया, रात) बदलें।"),
@@ -889,7 +938,8 @@
 	}
 
 	// ---------- settings sheet ----------
-	function openSettings() {
+	const settingsExtras = []; // features add rows to the settings sheet (features.js: listening)
+	function openSettings(focus) {
 		const scrim = h("div", { class: "scrim" });
 		const close = () => { scrim.remove(); sheet.remove(); $("nav-settings").focus(); };
 		scrim.addEventListener("click", close);
@@ -933,13 +983,16 @@
 					h("button", { onclick: () => setSize(0.1), "aria-label": "Larger" }, T("अ+", "A+")))),
 			h("div", { class: "row" }, h("span", null, T("Meaning · अर्थ", "Meaning")),
 				seg([["show", T("दिखाएँ · Show", "Show")], ["tap", T("टैप पर · Hide until I tap", "Hide until I tap")]], () => S.tap ? "tap" : "show", (v) => { S.tap = v === "tap"; applyTap(); save(); refit(); })),
+			settingsExtras.map((f) => f({ close, seg })),
 			h("p", { class: "sheet-help" }, h("a", { href: "#/help", onclick: () => close() }, T("सहायता · How to use this site", "Help: how to use this site"))),
 			h("button", { class: "chip", onclick: close }, T("बंद करें · Close", "Close")));
 		document.body.append(scrim, sheet);
-		sheet.querySelector("button").focus();
+		const want = typeof focus === "string" && sheet.querySelector(focus);
+		if (want) { want.scrollIntoView({ block: "start" }); (want.querySelector("select, button") || want).focus({ preventScroll: true }); }
+		else sheet.querySelector("button").focus();
 		sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 	}
-	$("nav-settings").addEventListener("click", openSettings);
+	$("nav-settings").addEventListener("click", () => openSettings());
 
 	// ---------- recite mode (one verse at a time) with a mala counter ----------
 	let RC = null;
@@ -954,7 +1007,10 @@
 		if (!items.length) return;
 		let i = 0;
 		const saved = S.last[b.id] && S.last[b.id].rc;
-		if (fromId) i = Math.max(0, items.findIndex((x) => x.id === fromId));
+		if (fromId) {
+			i = items.findIndex((x) => x.id === fromId);
+			if (i < 0) { i = 0; toast(T("यह श्लोक नहीं मिला; अध्याय का आरम्भ दिखाया है", "That verse was not found; showing the start of the chapter")); }
+		}
 		else if (saved && String(saved.n) === String(n)) i = Math.max(0, items.findIndex((x) => x.id === saved.id));
 		closeRecite();
 		curDoc = ch.doc;
@@ -977,7 +1033,7 @@
 					ch.doc.en_summary ? h("button", { class: "chip en-btn", title: "Chapter summary (English)", onclick: () => openSummary(ch.doc) }, "Summary") : null,
 					hasChapterEn(ch.doc) ? h("button", { class: "chip en-btn", title: "English translation of this chapter", onclick: () => openChapterEn(b, ch.doc) }, "English") : null,
 					h("button", { class: "ibtn", "aria-label": T("Whole chapter · पूरा अध्याय", "Whole chapter"), title: T("Whole chapter · पूरा अध्याय", "Whole chapter"), onclick: toWhole }, svg(ICON.scroll)),
-					h("button", { class: "ibtn aa", "aria-label": T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), title: T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), onclick: openSettings }, "Aa")),
+					h("button", { class: "ibtn aa", "aria-label": T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), title: T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), onclick: () => openSettings() }, "Aa")),
 				h("div", { class: "rc-bar" }, bar)),
 			body, foot);
 		document.body.append(root);
@@ -1002,10 +1058,10 @@
 			nextBtn.disabled = RC.i === RC.items.length - 1 && ch.index === ch.toc.chapters.length - 1;
 			body.scrollTop = 0;
 			fit();
-			S.last[b.id] = Object.assign({}, S.last[b.id] || {}, { n: ch.meta.n, id: it.id, rc: { n: ch.meta.n, id: it.id } });
-			S.lastBook = b.id;
+			setLast(b, Object.assign({}, S.last[b.id] || {}, { n: ch.meta.n, id: it.id, rc: { n: ch.meta.n, id: it.id } }));
 			save();
 			try { history.replaceState(null, "", verseUrl(b, ch.meta.n, it.id)); } catch (e) { /* ignore */ }
+			document.dispatchEvent(new CustomEvent("hl:verse", { detail: { b, n: ch.meta.n, it, root } }));   // read aloud follows the verse on screen
 		}
 		RC.fit = fit;
 		async function go(d) {
@@ -1052,7 +1108,7 @@
 					h("a", { class: "ibtn", href: "#/" + b.id, "aria-label": T("Contents · सूची", "Contents"), title: T("Contents · सूची", "Contents") }, svg(ICON.list)),
 					h("a", { class: "where", href: "#/" + b.id }, h("b", null, bTitle(b)), h("span", null, cTitle(meta))),
 					h("button", { class: "ibtn", "aria-label": T("Scroll view · स्क्रॉल", "Scroll view"), title: T("Scroll view · स्क्रॉल", "Scroll view"), onclick: () => { S.scrollProse = true; save(); closeRecite(); route(); } }, svg(ICON.scroll)),
-					h("button", { class: "ibtn aa", "aria-label": T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), title: T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), onclick: openSettings }, "Aa")),
+					h("button", { class: "ibtn aa", "aria-label": T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), title: T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"), onclick: () => openSettings() }, "Aa")),
 				h("div", { class: "rc-bar" }, bar)),
 			viewport,
 			h("div", { class: "rc-foot" }, prevBtn, h("div", { class: "rc-mid" }, pos), nextBtn));
@@ -1075,8 +1131,7 @@
 			bar.style.width = ((page + 1) / pages * 100) + "%";
 			prevBtn.disabled = page === 0 && index === 0;
 			nextBtn.disabled = page === pages - 1 && index === t.chapters.length - 1;
-			S.last[b.id] = { n: meta.n, pg: { n: meta.n, f: page / pages } };
-			S.lastBook = b.id;
+			setLast(b, { n: meta.n, pg: { n: meta.n, f: page / pages } });
 			save();
 		}
 		function go(d) {
@@ -1186,7 +1241,7 @@
 		if (brand) brand.replaceChildren(h("b", null, T("हिन्दी पुस्तकालय", "Hindi Library")), en ? "" : h("span", null, "Hindi Library"));
 		const set = (id, label) => { const el = $(id); if (el) { el.setAttribute("aria-label", label); el.title = label; } };
 		set("nav-search", T("Search · खोजें", "Search"));
-		set("nav-saved", T("Saved verses · सहेजे श्लोक", "Saved verses"));
+		set("nav-saved", T("बुकमार्क और टिप्पणियाँ · Bookmarks and notes", "Bookmarks and notes"));
 		set("nav-settings", T("अक्षर, दूरी और रंग · Text size, spacing and colours", "Text size, spacing and colours"));
 		document.querySelectorAll("#lang-switch button").forEach((btn) => btn.setAttribute("aria-pressed", String((btn.dataset.lang === "en") === en)));
 		const f = $("footer");
@@ -1238,7 +1293,8 @@
 
 	// expose a tiny API for feature modules
 	window.HL = { route: () => route(), S, save, h, svg, ICON, dev, toast, getJSON, toc, chapter, bookById, books: () => LIB.books, lib: () => LIB, renderItem, verseUrl, chapterTitle, toolMakers, homeExtras, routes, openRecite, route,
-		EN, T, iast, toEn, bTitle, cTitle };
+		EN, T, iast, toEn, bTitle, cTitle, lines, itemExtras, settingsExtras, openSettings, findVerse, toAscii, verseLabel, canSave: () => canSave,
+		reciting: () => (RC && RC.items.length ? { b: RC.b, root: RC.root, it: RC.items[RC.i], doc: RC.ch.doc, n: RC.ch.meta.n, go: RC.go, last: () => RC.i === RC.items.length - 1 && RC.ch.index === RC.ch.toc.chapters.length - 1, first: () => RC.i === 0 && RC.ch.index === 0 } : null) };
 
 	// ---------- start ----------
 	// Left/Right arrow keys move to the previous/next chapter in chapter view

@@ -24,7 +24,22 @@ It is a plain static site: no build step, no framework.
 - `data/search/<book>.json` – the search index (folded spelling and English, per verse), built by
   `python3 tools/build_search.py`. Rebuild it whenever a book's text changes. The Puranas are searched
   only when the reader asks ("Search the Puranas too").
-- `sw.js` and `manifest.webmanifest` – offline reading (every chapter opened is kept) and install.
+- `sw.js` and `manifest.webmanifest` – offline reading (every chapter opened is kept) and install. Bump `CACHE` in
+  `sw.js` whenever `index.html` or `assets/` change, so readers get the new files.
+
+Reader tools (all in `assets/features.js`, kept in the browser's `localStorage` under `hl:v1`, never sent anywhere):
+
+- **Bookmarks and notes** – the bookmark and pencil buttons on a verse; listed at `#/saved`
+  (`S.marks`, `S.notes`, keyed `<book>/<chapter n>/<verse id>`). That page can download a copy and
+  restore it. If the browser blocks storage the tools still work for the visit and say so.
+- **Continue reading** – the home page card shows the book read last at the verse reached, with the
+  other books being read under it (`S.last[<book>]`, with the time in `at`).
+- **Listening** – the device's own voice (Web Speech API), line by line with the line marked,
+  verse after verse across chapters. Voice, speed, "verse + meaning" and "keep the screen on" are in
+  Aa › Listening (`S.tts`). While playing, a silent looping sound lets the phone show lock-screen
+  controls (Media Session), and a Wake Lock keeps the screen on. There is no way for a web page to keep
+  the device voice going with the screen off on every phone, so the UI says so.
+- **Search** also takes verse references: `2.47`, `gita 2.47`, `गीता २.४७`, `chanakya 3` (a chapter).
 
 To try it locally: `python3 -m http.server 8000` in this folder, then open
 http://localhost:8000/.
